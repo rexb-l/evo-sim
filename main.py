@@ -7,7 +7,7 @@ from ui import Button, Slider
 
 WINDOW_SIZE = (1280, 720)
 PANEL_X = 876
-PANEL_W = 380
+PANEL_WIDTH = 380
 
 SLIDERS = [
     ("N", "N  (pop. per patch)", 5, 500, 0),
@@ -28,30 +28,31 @@ class App:
         self.playing = False
         self.time_bank = 0.0
         self.walls_off_at = None
-        self.plot = render.HistoryPlot((36, 90, 816, 480), self.model.D)
+        self.plot = render.HistoryPlot((36, 90, 816, 480), self.model.num_patches)
         self.strip_rect = pygame.Rect(36, 70, 816, 18)
 
         self.sliders = {}
-        y = 136
-        for key, label, lo, hi, decimals in SLIDERS:
+        slider_y = 136
+        for key, label, min_value, max_value, decimals in SLIDERS:
             if key == "speed":
-                start = 15
+                start_value = 15
             else:
-                start = DEFAULTS[key]
-            self.sliders[key] = Slider(label, lo, hi, decimals, start, (PANEL_X, y, PANEL_W, 52))
-            y += 62
+                start_value = DEFAULTS[key]
+            slider_rect = (PANEL_X, slider_y, PANEL_WIDTH, 52)
+            self.sliders[key] = Slider(label, min_value, max_value, decimals, start_value, slider_rect)
+            slider_y += 62
 
         self.play_button = Button("Play", (PANEL_X, 14, 120, 44))
         self.step_button = Button("Step", (PANEL_X + 130, 14, 120, 44))
         self.reset_button = Button("Reset", (PANEL_X + 260, 14, 120, 44))
-        self.clear_button = Button("Clear walls", (PANEL_X, 68, PANEL_W, 44))
+        self.clear_button = Button("Clear walls", (PANEL_X, 68, PANEL_WIDTH, 44))
 
         self.preset_buttons = []
-        x = 114
+        button_x = 114
         for preset in PRESETS:
-            w = self.font.size(preset["name"])[0] + 28
-            self.preset_buttons.append(Button(preset["name"], (x, 14, w, 42)))
-            x += w + 10
+            button_width = self.font.size(preset["name"])[0] + 28
+            self.preset_buttons.append(Button(preset["name"], (button_x, 14, button_width, 42)))
+            button_x += button_width + 10
 
         self.restart()
 
@@ -77,7 +78,7 @@ class App:
     def step_once(self):
         self.apply_sliders()
         self.model.step()
-        if self.walls_off_at is not None and self.model.gen >= self.walls_off_at:
+        if self.walls_off_at is not None and self.model.generation >= self.walls_off_at:
             self.model.clear_walls()
             self.walls_off_at = None
         self.draw_row()
@@ -89,8 +90,8 @@ class App:
             else:
                 self.sliders[key].set_value(DEFAULTS[key])
         self.model.clear_walls()
-        for b in preset["walls"]:
-            self.model.barrier[b] = True
+        for boundary in preset["walls"]:
+            self.model.barrier[boundary] = True
         if "remove_walls_at" in preset:
             self.walls_off_at = preset["remove_walls_at"]
         else:
@@ -117,21 +118,21 @@ class App:
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.strip_rect.collidepoint(event.pos) or self.plot.rect.collidepoint(event.pos):
-                b = self.plot.boundary_near(event.pos[0])
-                if b is not None:
-                    self.model.toggle_wall(b)
+                boundary = self.plot.boundary_near(event.pos[0])
+                if boundary is not None:
+                    self.model.toggle_wall(boundary)
 
-    def update(self, dt):
+    def update(self, seconds_passed):
         if not self.playing:
             return
         interval = 1.0 / self.sliders["speed"].value
-        self.time_bank = min(self.time_bank + dt, 0.25)
+        self.time_bank = min(self.time_bank + seconds_passed, 0.25)
         while self.time_bank >= interval:
             self.time_bank -= interval
             self.step_once()
 
     def draw(self):
-        self.screen.fill(render.BG)
+        self.screen.fill(render.BACKGROUND)
         render.draw_text(self.screen, self.font, "Demo:", (24, 26))
         render.draw_strip(self.screen, self.strip_rect, self.plot, self.model.barrier)
         self.plot.draw(self.screen)
@@ -157,13 +158,13 @@ async def main():
     app = App(pygame.display.set_mode(WINDOW_SIZE))
     clock = pygame.time.Clock()
     while True:
-        dt = clock.tick(60) / 1000.0
+        seconds_passed = clock.tick(60) / 1000.0
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 return
             app.handle_event(event)
-        app.update(dt)
+        app.update(seconds_passed)
         app.draw()
         pygame.display.flip()
         await asyncio.sleep(0)

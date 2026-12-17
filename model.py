@@ -23,7 +23,7 @@ def migrate(p, m, barrier):
             new_p[i] += (m / 2) * (p[i + 1] - p[i])
     return new_p
 
-def binomial(rng, n, p):
+def binomial(random_generator, n, p):
     if p <= 0.0:
         return 0
     if p >= 1.0:
@@ -31,12 +31,12 @@ def binomial(rng, n, p):
     if n <= EXACT_BINOMIAL_LIMIT:
         count = 0
         for i in range(n):
-            if rng.random() < p:
+            if random_generator.random() < p:
                 count += 1
         return count
     mean = n * p
     sd = math.sqrt(n * p * (1.0 - p))
-    count = round(rng.gauss(mean, sd))
+    count = round(random_generator.gauss(mean, sd))
     if count < 0:
         count = 0
     if count > n:
@@ -45,49 +45,49 @@ def binomial(rng, n, p):
 
 class Model:
     def __init__(self, seed):
-        self.D = 40
+        self.num_patches = 40
         self.N = 50
         self.m = 0.04
         self.u = 0.0
         self.s = 0.0
         self.h = 0.5
         self.p0 = 0.5
-        self.rng = random.Random(seed)
+        self.random_generator = random.Random(seed)
         self.clear_walls()
         self.reset()
 
     def reset(self, seed=None):
         if seed is not None:
-            self.rng.seed(seed)
-        self.p = [self.p0] * self.D
-        self.gen = 0
+            self.random_generator.seed(seed)
+        self.p = [self.p0] * self.num_patches
+        self.generation = 0
 
     def seed_left(self):
-        self.p = [0.0] * self.D
+        self.p = [0.0] * self.num_patches
         for i in range(3):
             self.p[i] = 1.0
 
     def clear_walls(self):
-        self.barrier = [False] * (self.D - 1)
+        self.barrier = [False] * (self.num_patches - 1)
 
-    def toggle_wall(self, b):
-        self.barrier[b] = not self.barrier[b]
+    def toggle_wall(self, boundary):
+        self.barrier[boundary] = not self.barrier[boundary]
 
     def step(self):
         two_n = 2 * self.N
         new_p = []
-        for x in self.p:
-            x = select(x, self.s, self.h)
-            x = mutate(x, self.u)
-            new_p.append(x)
+        for freq in self.p:
+            freq = select(freq, self.s, self.h)
+            freq = mutate(freq, self.u)
+            new_p.append(freq)
         new_p = migrate(new_p, self.m, self.barrier)
-        for i in range(self.D):
-            new_p[i] = binomial(self.rng, two_n, new_p[i]) / two_n
+        for i in range(self.num_patches):
+            new_p[i] = binomial(self.random_generator, two_n, new_p[i]) / two_n
         self.p = new_p
-        self.gen += 1
+        self.generation += 1
 
     def mean_p(self):
-        return sum(self.p) / self.D
+        return sum(self.p) / self.num_patches
 
     def fst(self):
         p_bar = self.mean_p()
@@ -95,10 +95,10 @@ class Model:
         if denominator < 1e-9:
             return None
         total = 0.0
-        for x in self.p:
-            total += (x - p_bar) ** 2
-        var = total / self.D
-        return var / denominator
+        for freq in self.p:
+            total += (freq - p_bar) ** 2
+        variance = total / self.num_patches
+        return variance / denominator
 
     def nm_per_side(self):
         return self.N * self.m / 2
@@ -109,7 +109,7 @@ class Model:
         means = []
         total = self.p[0]
         count = 1
-        for i in range(1, self.D):
+        for i in range(1, self.num_patches):
             if self.barrier[i - 1]:
                 means.append(total / count)
                 total = 0.0
